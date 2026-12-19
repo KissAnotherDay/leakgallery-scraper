@@ -1,10 +1,8 @@
-import json
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import unquote, urlparse
 
-from bs4 import BeautifulSoup
 import requests
 
 import shutil, threading
@@ -17,7 +15,6 @@ CDN_BASE = "https://cdn.leakgallery.com"
 
 #MAX SIMULTANEOUS CONNECTION
 WORKERS = 8
-
 
 def ask_model() -> str:
     while True:
@@ -38,6 +35,7 @@ def ask_model() -> str:
 def ask_media_type() -> str:
     while True:
         choice = input("Download what? [1] All [2] Videos [3] Photos: ").strip().lower()
+        print()
         if choice in {"1", "a", "all"}:
             return "All"
         if choice in {"2", "v", "video", "videos"}:
@@ -45,60 +43,16 @@ def ask_media_type() -> str:
         if choice in {"3", "f", "p", "photo", "photos"}:
             return "Photos"
         print("Enter 1 for All 2 for Videos or 3 for Photos.")
-
-    print()
-
-
-def ask_value(env_name: str, prompt: str, default: str = "") -> str:
-    env_val = os.environ.get(env_name, "").strip()
-    if env_val:
-        return env_val
-    val = input(prompt).strip()
-    return val or default
+        print()
 
 
-#TOKEN EXTRACT LOGIC
-def find_key_in_json(obj, target: str = "APP_TOKEN") -> list[str]:
-    found = []
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            if k == target and v:
-                found.append(str(v))
-            found.extend(find_key_in_json(v, target))
-    elif isinstance(obj, list):
-        for item in obj:
-            found.extend(find_key_in_json(item, target))
-    return found
-
-
-def extract_app_token(html: str) -> str:
-    soup = BeautifulSoup(html, "html.parser")
-
-    # 1. Check #ng-state JSON
-    ng_state_tag = soup.find("script", id="ng-state")
-    if ng_state_tag and ng_state_tag.string:
-        try:
-            data = json.loads(ng_state_tag.string)
-            matches = find_key_in_json(data, "APP_TOKEN")
-            if matches:
-                return matches[0]
-        except json.JSONDecodeError:
-            pass
-
-    # 2. Check HTML attributes
-    for tag in soup.find_all(True):
-        for attr, val in tag.attrs.items():
-            if "app_token" in attr.lower() or "app-token" in attr.lower():
-                if val:
-                    return str(val)
-
-    # 3. Fallback regex on raw HTML/scripts
+#------ TOKEN EXTRACT LOGIC ------
+def extract_token(html: str) -> str:
     matches = re.findall(r'["\']?APP_TOKEN["\']?\s*[:=]\s*["\']([^"\']+)', html)
     if matches:
         return matches[0]
 
     return ""
-
 
 def create_session() -> tuple[requests.Session, str]:
     session = requests.Session()
@@ -117,13 +71,13 @@ def create_session() -> tuple[requests.Session, str]:
         "Referer": SITE_URL,
     }
     response = session.get(SITE_URL, headers=warmup_headers, timeout=20)
-    token = extract_app_token(response.text) if response.ok else ""
+    token = extract_token(response.text) if response.ok else ""
     session.headers["X-App-Token"] = token
 
     return session
 
 
-def collect_media(session: requests.Session, model: str, media_type: str) -> list[str]:
+def collect_media(session: requests.Session, model: str, media_type: str):
 
     seen_urls = set()
     urls = []
@@ -137,7 +91,16 @@ def collect_media(session: requests.Session, model: str, media_type: str) -> lis
         if response.status_code in (401, 403):
             raise RuntimeError(f"Access denied")
         if response.status_code == 404:
-            break
+            print()
+            print("Model not found!")
+            print()
+            ac=input("Continue? yes or no: ")
+
+            if ac.lower()=="y" or ac.lower()=="yes":
+                main()
+            else:
+                break
+
         response.raise_for_status()
 
         content_type = response.headers.get("Content-Type", "")
@@ -271,11 +234,12 @@ def main() -> None:
     media_type = ask_media_type()
 
     session = create_session()
-
-    folder = f"{model}_{media_type.lower()}"
-    os.makedirs(folder, exist_ok=True)
-
     urls = collect_media(session, model, media_type)
+
+    if urls:
+        folder = f"{model}_{media_type.lower()}"
+        os.makedirs(folder, exist_ok=True)
+
     print()
     print(f"Total files to download: {len(urls)}")
     print()
@@ -287,7 +251,10 @@ def main() -> None:
                 print(future.result())
             except Exception as exc:
                 print(f"[ERR] {exc}")
-
+    print()
+    ac = input("Continue? yes or no: ")
+    if ac.lower() == "y" or ac.lower() == "yes":
+        main()
 
 if __name__ == "__main__":
     main()
