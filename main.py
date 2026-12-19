@@ -15,12 +15,7 @@ SITE_URL = "https://leakgallery.com/"
 API_BASE = "https://api.leakgallery.com/profile"
 CDN_BASE = "https://cdn.leakgallery.com"
 
-DEFAULT_UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
-)
-
-#MAX SIM CONNECTION
+#MAX SIMULTANEOUS CONNECTION
 WORKERS = 8
 
 
@@ -112,8 +107,8 @@ def create_session() -> tuple[requests.Session, str]:
             "Accept": "application/json, text/plain, */*",
             "Accept-Language": "en-US,en;q=0.9",
             "Origin": "https://leakgallery.com",
-            "Referer": SITE_URL,
-            "User-Agent": DEFAULT_UA,
+            "Referer": "https://leakgallery.com",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
         }
     )
 
@@ -257,7 +252,7 @@ def download_file(session: requests.Session, url: str, folder: str) -> str:
                 os.replace(temp_path, destination)
                 return f"[OK]   {filename}"
 
-        # Photos / no Range support: simple download
+        # Photos, simple download
         with session.get(url, headers=HDR, stream=True, timeout=(5, 30)) as r:
             r.raise_for_status()
             with open(temp_path, "wb", buffering=CHUNK) as f:
