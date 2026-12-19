@@ -62,7 +62,7 @@ def ask_value(env_name: str, prompt: str, default: str = "") -> str:
     return val or default
 
 
-#TOKEN EXTRACT LOGIN
+#TOKEN EXTRACT LOGIC
 def find_key_in_json(obj, target: str = "APP_TOKEN") -> list[str]:
     found = []
     if isinstance(obj, dict):
